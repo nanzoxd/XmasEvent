@@ -33,7 +33,7 @@ public final class XmasPlugin extends JavaPlugin {
         dataFile = new File(getDataFolder(), "data.yml");
         if (dataFile.exists()) data = YamlConfiguration.loadConfiguration(dataFile);
         new File(getDataFolder(), "songs").mkdirs();
-        for (String song : new String[]{"we_wish_you_a_merry_christmas.nbs", "lastchristmas.nbs"})
+        for (String song : new String[]{"we_wish_you_a_merry_christmas.nbs", "lastchristmas.nbs", "jingle_bells.nbs"})
             if (!new File(getDataFolder(), "songs/" + song).exists()) saveResource("songs/" + song, false);
 
         chunks = new ChunkKeeper(this);

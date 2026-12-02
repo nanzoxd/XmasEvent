@@ -1,7 +1,11 @@
 santa:
   name: "<gradient:#ff3b3b:#ffffff>Santa Claus</gradient>"
   hologram: "<yellow>Click to ride on my sleigh!"
-  head-texture: ""        # base64 "textures" value of a Santa skin head (minecraft-heads.com)
+  skin: ""                # premium Minecraft username whose equipped skin Santa wears (e.g. "Notch")
+  skin-texture: ""        # optional: base64 textures value (+ signature) instead of a username
+  skin-signature: ""
+  look-radius: 12         # Santa turns to face the nearest player within this many blocks
+  head-texture: ""        # armor-stand fallback only (servers older than 1.21.9)
 
 sleigh:
   radius: 60              # circular route radius in blocks
@@ -49,10 +53,13 @@ music:
   enabled: true
   volume: 1.0
   nearby: true            # players near the flying sleigh can hear the song too (never while it is parked)
+  show-actionbar: true    # show "now playing" in the hotbar of the rider and nearby players
+  actionbar: "<gold>♪ <gray>Now playing: <white>{song}"
   nearby-radius: 40       # blocks from the sleigh within which bystanders hear it
   songs:                  # .nbs files inside plugins/XmasEvent/songs/ (or built-in: jingle-bells)
     - we_wish_you_a_merry_christmas.nbs
     - lastchristmas.nbs
+    - jingle_bells.nbs
 
 broadcast:
   chance: 0.3             # 0.0 - 1.0: chance a boarding rider is announced in chat
@@ -62,7 +69,7 @@ lights:
   spacing: 0.8
   max-sag: 1.5
   sag-factor: 0.06
-  string-block: "minecraft:green_terracotta"
+  string-block: "minecraft:white_concrete"
   string-thickness: 0.04
   min-scale: 0.7
   max-scale: 1.4

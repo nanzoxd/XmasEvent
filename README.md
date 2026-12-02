@@ -4,7 +4,7 @@ Build: `mvn package` -> `target/XmasEvent.jar` into `plugins/`.
 
 ## Setup
 1. `/xmas dock set` - stand where the sleigh should park, look the way it should face.
-2. `/xmas santa set` - stand where Santa goes. `/xmas santa skin <base64>` for a custom head skin.
+2. `/xmas santa set` - stand where Santa goes. `/xmas santa skin <premium username>` gives Santa that account's equipped skin (needs Paper 1.21.9+, uses a Mannequin NPC that looks at nearby players).
 3. `/xmas sleigh radius 60` (or 50/100/any), `/xmas sleigh height 25`, `/xmas sleigh speed 12`.
 4. Lights: `/xmas light tool [RED,BLUE,...]` gives the Light Placer. Right-click blocks one after another - a string is made between each pair of points (chain). Left-click finishes, sneak + right-click undoes. (Manual way: `/xmas light pos1`, `pos2`, `create <id>`.)
 5. Snow: stand in the middle, `/snowfall spawn`, `/snowfall radius 30`, `/snowfall start`.

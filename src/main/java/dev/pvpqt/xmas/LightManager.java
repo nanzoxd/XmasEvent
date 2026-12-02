@@ -31,16 +31,25 @@ final class LightManager {
     private static final float BW = 0.2f, BH = 0.3f;
 
     private static final class Bulb {
-        final UUID id;
-        BlockDisplay e;
+        final UUID id, coreId;
+        BlockDisplay e, core;      // e = glass shell, core = coloured concrete inside it
         long next;
 
-        Bulb(BlockDisplay e, long next) { this.e = e; this.id = e.getUniqueId(); this.next = next; }
+        Bulb(BlockDisplay e, BlockDisplay core, long next) {
+            this.e = e; this.core = core; this.id = e.getUniqueId(); this.coreId = core.getUniqueId(); this.next = next;
+        }
 
         BlockDisplay get() {
             if (e != null && e.isValid()) return e;
             Entity x = Bukkit.getEntity(id);
             if (x instanceof BlockDisplay d) { e = d; return d; }
+            return null;
+        }
+
+        BlockDisplay getCore() {
+            if (core != null && core.isValid()) return core;
+            Entity x = Bukkit.getEntity(coreId);
+            if (x instanceof BlockDisplay d) { core = d; return d; }
             return null;
         }
     }
@@ -83,6 +92,18 @@ final class LightManager {
             case "YELLOW" -> "minecraft:yellow_stained_glass";
             case "PURPLE" -> "minecraft:purple_stained_glass";
             case "ORANGE" -> "minecraft:orange_stained_glass";
+            default -> null;
+        };
+    }
+
+    static String concrete(String c) {
+        return switch (c.toUpperCase()) {
+            case "RED" -> "minecraft:red_concrete";
+            case "BLUE" -> "minecraft:blue_concrete";
+            case "GREEN" -> "minecraft:lime_concrete";
+            case "YELLOW" -> "minecraft:yellow_concrete";
+            case "PURPLE" -> "minecraft:purple_concrete";
+            case "ORANGE" -> "minecraft:orange_concrete";
             default -> null;
         };
     }
@@ -221,7 +242,7 @@ final class LightManager {
 
         float th = (float) c.getDouble("lights.string-thickness", 0.04);
         float vr = (float) c.getDouble("lights.view-range", 0.5);
-        BlockData stringBlock = Bukkit.createBlockData(c.getString("lights.string-block", "minecraft:green_terracotta"));
+        BlockData stringBlock = Bukkit.createBlockData(c.getString("lights.string-block", "minecraft:white_concrete"));
 
         for (int i = 0; i < n; i++) {
             Location p0 = pts[i].clone();
@@ -249,8 +270,8 @@ final class LightManager {
                 do { colorName = ls.colors.get(rnd.nextInt(ls.colors.size())); } while (colorName.equals(prev));
             } else colorName = ls.colors.get(ci++ % ls.colors.size());   // pattern: cycles through the list
             prev = colorName;
-            final String mat = glass(colorName);
-            if (mat == null) continue;
+            final String mat = glass(colorName), core = concrete(colorName);
+            if (mat == null || core == null) continue;
             final float f0 = min + rnd.nextFloat() * (max - min);
             BlockDisplay d = w.spawn(pts[i], BlockDisplay.class, e -> {
                 e.setBlock(Bukkit.createBlockData(mat));
@@ -260,7 +281,15 @@ final class LightManager {
                 e.setViewRange(vr);
                 e.setInterpolationDuration(0);
             });
-            ls.bulbs.add(new Bulb(d, tick + rnd.nextInt(40)));
+            BlockDisplay inner = w.spawn(pts[i], BlockDisplay.class, e -> {
+                e.setBlock(Bukkit.createBlockData(core));
+                e.setTransformation(coreT(f0));
+                e.setBrightness(new Display.Brightness(15, 15));
+                e.setPersistent(false);
+                e.setViewRange(vr);
+                e.setInterpolationDuration(0);
+            });
+            ls.bulbs.add(new Bulb(d, inner, tick + rnd.nextInt(40)));
         }
         ls.center = A.clone().add(B).multiply(0.5).toLocation(w);
         ls.reach = len / 2 + 2;
@@ -268,7 +297,10 @@ final class LightManager {
 
     private void destroy(LightString ls) {
         for (BlockDisplay d : ls.segs) if (d.isValid()) d.remove();
-        for (Bulb b : ls.bulbs) { BlockDisplay d = b.get(); if (d != null) d.remove(); }
+        for (Bulb b : ls.bulbs) {
+            BlockDisplay d = b.get(); if (d != null) d.remove();
+            BlockDisplay c = b.getCore(); if (c != null) c.remove();
+        }
         for (Location l : ls.held) pl.chunks().release(l);
         ls.segs.clear(); ls.bulbs.clear(); ls.held.clear();
     }
@@ -276,6 +308,14 @@ final class LightManager {
     private static Transformation bulbT(float f) {
         float w = BW * f, h = BH * f;
         return new Transformation(new Vector3f(-w / 2, -h, -w / 2), new AxisAngle4f(), new Vector3f(w, h, w), new AxisAngle4f());
+    }
+
+    /** Concrete core, centred inside the glass shell. */
+    private static Transformation coreT(float f) {
+        float w = BW * f, h = BH * f, k = 0.55f;
+        float iw = w * k, ih = h * k;
+        return new Transformation(new Vector3f(-iw / 2, -h + (h - ih) / 2, -iw / 2), new AxisAngle4f(),
+                new Vector3f(iw, ih, iw), new AxisAngle4f());
     }
 
     // ---- persistence -----------------------------------------------------------
@@ -336,6 +376,12 @@ final class LightManager {
                 d.setInterpolationDelay(0);
                 d.setInterpolationDuration(dur);
                 d.setTransformation(bulbT(f));
+                BlockDisplay core = b.getCore();
+                if (core != null) {
+                    core.setInterpolationDelay(0);
+                    core.setInterpolationDuration(dur);
+                    core.setTransformation(coreT(f));
+                }
                 b.next = tick + dur + rnd.nextInt(10);
             }
         }

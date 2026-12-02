@@ -1,5 +1,6 @@
 package dev.pvpqt.xmas;
 
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Sound;
@@ -70,12 +71,32 @@ final class MusicManager {
         BukkitTask task;
         double acc;
         int tick;
+        int barTimer;
+        final Component nowPlaying;
 
-        Session(Player p, Song song) { this.p = p; this.song = song; }
+        Session(Player p, Song song) {
+            this.p = p; this.song = song;
+            this.nowPlaying = pl.mm(pl.getConfig().getString("music.actionbar", "<gold>♪ <gray>Now playing: <white>{song}"),
+                    "song", song.display());
+        }
+
+        /** Hotbar (action bar) "now playing" for the rider and everybody near the flying sleigh. */
+        private void showBar() {
+            if (!pl.getConfig().getBoolean("music.show-actionbar", true)) return;
+            p.sendActionBar(nowPlaying);
+            double radius = pl.getConfig().getDouble("music.nearby-radius", 40.0);
+            Location at = pl.ride().flyingLocation();
+            if (at == null || radius <= 0 || !pl.getConfig().getBoolean("music.nearby", true)) return;
+            double r2 = radius * radius;
+            for (Player o : at.getWorld().getPlayers())
+                if (!o.getUniqueId().equals(p.getUniqueId()) && o.getLocation().distanceSquared(at) <= r2)
+                    o.sendActionBar(nowPlaying);
+        }
 
         @Override
         public void run() {
             if (!p.isOnline()) { stop(p.getUniqueId()); return; }
+            if (barTimer-- <= 0) { barTimer = 30; showBar(); }   // action bar fades after ~3s, refresh every 1.5s
             acc += song.tps / 20.0;
             while (acc >= 1.0) {
                 acc -= 1.0;

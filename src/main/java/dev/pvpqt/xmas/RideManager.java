@@ -2,6 +2,7 @@ package dev.pvpqt.xmas;
 
 import com.destroystokyo.paper.profile.PlayerProfile;
 import com.destroystokyo.paper.profile.ProfileProperty;
+import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import io.papermc.paper.entity.TeleportFlag;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
@@ -27,6 +28,8 @@ final class RideManager {
     private Location santaLoc, dock;
     private ArmorStand santaStand;
     private Interaction santaHit;
+    private Entity santaNpc;          // Mannequin (real player model) or armor-stand fallback
+    private BukkitTask lookTask;
     private TextDisplay santaText;
     private Location heldSanta, heldDock;
 
@@ -94,6 +97,62 @@ final class RideManager {
         World w = santaLoc.getWorld();
         FileConfiguration c = pl.getConfig();
 
+        try {
+            santaNpc = spawnMannequin(w);
+        } catch (Throwable t) {   // server older than 1.21.9: no Mannequin entity
+            pl.getLogger().warning("Mannequin NPC unavailable (" + t.getClass().getSimpleName() + "), using armor stand.");
+            santaNpc = null;
+        }
+        if (santaNpc == null) spawnStand(w);
+
+        Component text = pl.mm(c.getString("santa.name", "Santa")).append(Component.newline())
+                .append(pl.mm(c.getString("santa.hologram", "")));
+        santaText = w.spawn(santaLoc.clone().add(0, 2.2, 0), TextDisplay.class, t -> {
+            t.text(text);
+            t.setBillboard(Display.Billboard.CENTER);
+            t.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
+            t.setPersistent(false);
+        });
+
+        santaHit = w.spawn(santaLoc, Interaction.class, i -> {
+            i.setInteractionWidth(0.9f);
+            i.setInteractionHeight(2.1f);
+            i.setResponsive(true);
+            i.setPersistent(false);
+            i.getPersistentDataContainer().set(santaKey, PersistentDataType.BYTE, (byte) 1);
+        });
+
+        // Santa turns to face whoever is standing near him.
+        lookTask = Bukkit.getScheduler().runTaskTimer(pl, this::lookAtNearest, 5L, 2L);
+    }
+
+    /** Real player-model NPC; the skin is taken from a premium (Mojang) account name. */
+    private Entity spawnMannequin(World w) {
+        FileConfiguration c = pl.getConfig();
+        String skin = c.getString("santa.skin", "").trim();
+        String tex = c.getString("santa.skin-texture", "").trim();
+        String sig = c.getString("santa.skin-signature", "").trim();
+        return w.spawn(santaLoc, Mannequin.class, m -> {
+            ResolvableProfile.Builder pb = ResolvableProfile.resolvableProfile();
+            if (!tex.isEmpty()) {
+                pb.name("Santa").uuid(UUID.nameUUIDFromBytes(("xmas-santa-" + tex).getBytes()));
+                pb.addProperty(sig.isEmpty() ? new ProfileProperty("textures", tex) : new ProfileProperty("textures", tex, sig));
+            } else if (!skin.isEmpty()) {
+                pb.name(skin);                    // server resolves the premium account's equipped skin
+            } else pb.name("Santa");
+            m.setProfile(pb.build());
+            m.setDescription(null);               // hide the default "NPC" subtitle
+            m.setImmovable(true);
+            m.setGravity(false);
+            m.setInvulnerable(true);
+            m.setSilent(true);
+            m.setPersistent(false);
+            m.setCanPickupItems(false);
+            m.getPersistentDataContainer().set(santaKey, PersistentDataType.BYTE, (byte) 1);
+        });
+    }
+
+    private void spawnStand(World w) {
         santaStand = w.spawn(santaLoc, ArmorStand.class, s -> {
             s.setPersistent(false);
             s.setGravity(false);
@@ -111,23 +170,28 @@ final class RideManager {
                     EquipmentSlot.HAND, EquipmentSlot.OFF_HAND);
             s.getPersistentDataContainer().set(santaKey, PersistentDataType.BYTE, (byte) 1);
         });
+        santaNpc = santaStand;
+    }
 
-        Component text = pl.mm(c.getString("santa.name", "Santa")).append(Component.newline())
-                .append(pl.mm(c.getString("santa.hologram", "")));
-        santaText = w.spawn(santaLoc.clone().add(0, 2.35, 0), TextDisplay.class, t -> {
-            t.text(text);
-            t.setBillboard(Display.Billboard.CENTER);
-            t.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
-            t.setPersistent(false);
-        });
-
-        santaHit = w.spawn(santaLoc, Interaction.class, i -> {
-            i.setInteractionWidth(0.9f);
-            i.setInteractionHeight(2.1f);
-            i.setResponsive(true);
-            i.setPersistent(false);
-            i.getPersistentDataContainer().set(santaKey, PersistentDataType.BYTE, (byte) 1);
-        });
+    private void lookAtNearest() {
+        if (santaNpc == null || !santaNpc.isValid() || santaLoc == null) return;
+        double range = pl.getConfig().getDouble("santa.look-radius", 12.0);
+        Location eye = santaNpc.getLocation().add(0, 1.62, 0);
+        Player best = null;
+        double bd = range * range;
+        for (Player p : santaNpc.getWorld().getPlayers()) {
+            if (p.getGameMode() == GameMode.SPECTATOR) continue;
+            double d = p.getLocation().distanceSquared(eye);
+            if (d <= bd) { bd = d; best = p; }
+        }
+        float yaw = santaLoc.getYaw(), pitch = 0f;
+        if (best != null) {
+            org.bukkit.util.Vector v = best.getEyeLocation().toVector().subtract(eye.toVector());
+            yaw = (float) Math.toDegrees(Math.atan2(-v.getX(), v.getZ()));
+            pitch = (float) -Math.toDegrees(Math.atan2(v.getY(), Math.hypot(v.getX(), v.getZ())));
+        }
+        if (Math.abs(santaNpc.getYaw() - yaw) > 1f || Math.abs(santaNpc.getPitch() - pitch) > 1f)
+            santaNpc.setRotation(yaw, pitch);
     }
 
     private ItemStack head() {
@@ -152,10 +216,12 @@ final class RideManager {
     }
 
     private void despawnSanta() {
+        if (lookTask != null) { lookTask.cancel(); lookTask = null; }
+        if (santaNpc != null) santaNpc.remove();
         if (santaStand != null) santaStand.remove();
         if (santaHit != null) santaHit.remove();
         if (santaText != null) santaText.remove();
-        santaStand = null; santaHit = null; santaText = null;
+        santaStand = null; santaNpc = null; santaHit = null; santaText = null;
         if (heldSanta != null) { pl.chunks().release(heldSanta); heldSanta = null; }
     }
 

@@ -16,7 +16,7 @@ final class XmasCommand implements TabExecutor {
 
     private void help(CommandSender s) {
         r(s, "<gold><bold>XmasEvent</bold>\n"
-                + "<yellow>/xmas santa <white>set | remove | name <text> | hologram <text> | skin <texture>\n"
+                + "<yellow>/xmas santa <white>set | remove | name <text> | hologram <text> | skin <premium username>\n"
                 + "<yellow>/xmas dock set <gray>(sleigh faces your look direction)\n"
                 + "<yellow>/xmas sleigh <white>radius|height|speed <n> | turn <left|right> | seat <x y z> | stop | info\n"
                 + "<yellow>/xmas cooldown <seconds>\n"
@@ -62,7 +62,7 @@ final class XmasCommand implements TabExecutor {
             case "remove" -> { pl.ride().removeSanta(); r(s, "<yellow>Santa removed."); }
             case "name", "hologram", "skin" -> {
                 if (a.length < 3) { r(s, "<red>Provide a value."); return; }
-                String key = a[1].equalsIgnoreCase("skin") ? "santa.head-texture" : "santa." + a[1].toLowerCase();
+                String key = a[1].equalsIgnoreCase("skin") ? "santa.skin" : "santa." + a[1].toLowerCase();
                 pl.getConfig().set(key, String.join(" ", Arrays.copyOfRange(a, 2, a.length)));
                 pl.saveConfig();
                 pl.ride().respawnSanta();

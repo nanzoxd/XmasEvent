@@ -13,6 +13,18 @@ final class Song {
 
     Song(String name, double tps) { this.name = name; this.tps = tps; }
 
+    /** Pretty name for display: "we_wish_you_a_merry_christmas.nbs" -> "We Wish You A Merry Christmas". */
+    String display() {
+        String n = name.replaceAll("(?i)\\.nbs$", "").replace('_', ' ').replace('-', ' ').trim();
+        StringBuilder sb = new StringBuilder();
+        for (String w : n.split("\\s+")) {
+            if (w.isEmpty()) continue;
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(Character.toUpperCase(w.charAt(0))).append(w.substring(1));
+        }
+        return sb.length() == 0 ? name : sb.toString();
+    }
+
     void add(int tick, int instrument, int key, int volume) {
         notes.computeIfAbsent(tick, k -> new ArrayList<>()).add(new int[]{instrument, key, volume});
         length = Math.max(length, tick);

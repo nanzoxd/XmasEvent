@@ -34,6 +34,7 @@ final class FakePlayerNpc {
     private boolean ready, removed;
     private final Set<UUID> viewers = new HashSet<>();
     private final Map<UUID, float[]> lastRot = new HashMap<>();
+    private final Location tmp = new Location(null, 0, 0, 0);
 
     // cached reflection
     private Class<?> cPacket;
@@ -136,19 +137,22 @@ final class FakePlayerNpc {
     void tick() {
         if (!isReady()) return;
         double v2 = viewDistance * viewDistance, l2 = lookRadius * lookRadius;
+        List<Player> players = loc.getWorld().getPlayers();
+        if (players.isEmpty() && viewers.isEmpty()) return;
         Set<UUID> keep = new HashSet<>();
-        for (Player p : loc.getWorld().getPlayers()) {
-            double d = p.getLocation().distanceSquared(loc);
+        double eyeX = loc.getX(), eyeY = loc.getY() + 1.62, eyeZ = loc.getZ();
+        for (Player p : players) {
+            p.getLocation(tmp);
+            double d = tmp.distanceSquared(loc);
             if (d > v2) continue;
             keep.add(p.getUniqueId());
             try {
                 if (viewers.add(p.getUniqueId())) { show(p); lastRot.remove(p.getUniqueId()); }
                 float yaw = loc.getYaw(), pitch = 0f;
                 if (d <= l2 && p.getGameMode() != GameMode.SPECTATOR) {
-                    Location eye = loc.clone().add(0, 1.62, 0);
-                    org.bukkit.util.Vector vec = p.getEyeLocation().toVector().subtract(eye.toVector());
-                    yaw = (float) Math.toDegrees(Math.atan2(-vec.getX(), vec.getZ()));
-                    pitch = (float) -Math.toDegrees(Math.atan2(vec.getY(), Math.hypot(vec.getX(), vec.getZ())));
+                    double vx = tmp.getX() - eyeX, vy = tmp.getY() + p.getEyeHeight() - eyeY, vz = tmp.getZ() - eyeZ;
+                    yaw = (float) Math.toDegrees(Math.atan2(-vx, vz));
+                    pitch = (float) -Math.toDegrees(Math.atan2(vy, Math.hypot(vx, vz)));
                 }
                 float[] last = lastRot.get(p.getUniqueId());
                 if (last == null || Math.abs(last[0] - yaw) > 1f || Math.abs(last[1] - pitch) > 1f) {

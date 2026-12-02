@@ -16,3 +16,8 @@ All settings live in `config.yml` (and are editable by command); locations/light
 
 Bundled songs (copied to `songs/` on first start): `we_wish_you_a_merry_christmas.nbs`, `lastchristmas.nbs`.
 Chat announcement chance: `broadcast.chance` in `config.yml` (plain text, no click action).
+
+## Using NpcPlugin (real player NPC) for Santa
+1. `/xmas santa set` where Santa stands, then set `santa.npc-type: external` in `config.yml` and `/xmas reload`.
+2. With NpcPlugin: create an NPC there, set its skin to a premium name, enable look-at-player, and add a click action: run command `xmas ride` as the player.
+3. Players within `santa.ride-command-radius` blocks of Santa's spot can then ride by clicking the NPC.

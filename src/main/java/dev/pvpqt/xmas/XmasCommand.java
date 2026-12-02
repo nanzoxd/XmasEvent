@@ -34,6 +34,7 @@ final class XmasCommand implements TabExecutor {
             return true;
         }
         String sub = a[0].toLowerCase();
+        if (sub.equals("ride")) { if (s instanceof Player p) pl.ride().rideCommand(p); return true; }
         if (sub.equals("leave")) { if (s instanceof Player p) pl.ride().leaveQueue(p); return true; }
         if (!s.hasPermission("xmas.admin")) { pl.send(s, "no-permission"); return true; }
         switch (sub) {
@@ -195,7 +196,7 @@ final class XmasCommand implements TabExecutor {
 
     @Override
     public List<String> onTabComplete(CommandSender s, Command cmd, String label, String[] a) {
-        if (!s.hasPermission("xmas.admin")) return a.length == 1 ? List.of("leave") : List.of();
+        if (!s.hasPermission("xmas.admin")) return a.length == 1 ? List.of("leave", "ride") : List.of();
         List<String> opts = List.of();
         if (a.length == 1) opts = List.of("santa", "dock", "sleigh", "cooldown", "light", "music", "title", "info", "reload", "leave", "help");
         else if (a.length == 2) opts = switch (a[0].toLowerCase()) {

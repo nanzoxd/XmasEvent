@@ -30,6 +30,7 @@ final class RideManager {
     private Interaction santaHit;
     private Entity santaNpc;          // Mannequin (real player model) or armor-stand fallback
     private BukkitTask lookTask;
+    private double lookRange = 12.0;
     private FakePlayerNpc fake;       // packet-only player NPC (default)
     private TextDisplay santaText;
     private Location heldSanta, heldDock;
@@ -126,7 +127,9 @@ final class RideManager {
         });
 
         // Santa turns to face whoever is standing near him.
-        lookTask = Bukkit.getScheduler().runTaskTimer(pl, this::lookAtNearest, 5L, 2L);
+        lookRange = c.getDouble("santa.look-radius", 12.0);
+        long li = Math.max(1, c.getInt("santa.look-interval", 3));
+        lookTask = Bukkit.getScheduler().runTaskTimer(pl, this::lookAtNearest, 5L, li);
     }
 
     private void spawnBody(String type, World w) {
@@ -213,23 +216,28 @@ final class RideManager {
         });
     }
 
+    private final Location lookTmp = new Location(null, 0, 0, 0);
+
     private void lookAtNearest() {
         if (fake != null) { fake.tick(); return; }
         if (santaNpc == null || !santaNpc.isValid() || santaLoc == null) return;
-        double range = pl.getConfig().getDouble("santa.look-radius", 12.0);
-        Location eye = santaNpc.getLocation().add(0, 1.62, 0);
-        Player best = null;
-        double bd = range * range;
-        for (Player p : santaNpc.getWorld().getPlayers()) {
+        List<Player> players = santaNpc.getWorld().getPlayers();
+        if (players.isEmpty()) return;
+        double range = lookRange;
+        double ex = santaNpc.getLocation(lookTmp).getX(), ey = lookTmp.getY() + 1.62, ez = lookTmp.getZ();
+        double bd = range * range, bx = 0, by = 0, bz = 0;
+        boolean found = false;
+        for (Player p : players) {
             if (p.getGameMode() == GameMode.SPECTATOR) continue;
-            double d = p.getLocation().distanceSquared(eye);
-            if (d <= bd) { bd = d; best = p; }
+            p.getLocation(lookTmp);
+            double dx = lookTmp.getX() - ex, dy = lookTmp.getY() - ey, dz = lookTmp.getZ() - ez;
+            double d = dx * dx + dy * dy + dz * dz;
+            if (d <= bd) { bd = d; bx = dx; by = dy + p.getEyeHeight(); bz = dz; found = true; }
         }
         float yaw = santaLoc.getYaw(), pitch = 0f;
-        if (best != null) {
-            org.bukkit.util.Vector v = best.getEyeLocation().toVector().subtract(eye.toVector());
-            yaw = (float) Math.toDegrees(Math.atan2(-v.getX(), v.getZ()));
-            pitch = (float) -Math.toDegrees(Math.atan2(v.getY(), Math.hypot(v.getX(), v.getZ())));
+        if (found) {
+            yaw = (float) Math.toDegrees(Math.atan2(-bx, bz));
+            pitch = (float) -Math.toDegrees(Math.atan2(by, Math.hypot(bx, bz)));
         }
         if (Math.abs(santaNpc.getYaw() - yaw) > 1f || Math.abs(santaNpc.getPitch() - pitch) > 1f)
             santaNpc.setRotation(yaw, pitch);
@@ -484,6 +492,15 @@ final class RideManager {
         }
     }
 
+    /** Rider left mid-flight: stop the flight, put the sleigh back on the dock and let the queue continue. */
+    private void recallSleigh() {
+        if (flightTask != null) { flightTask.cancel(); flightTask = null; }
+        moveTo(dockPoint());
+        flying = false;
+        lastFinish = System.currentTimeMillis();
+        Bukkit.getScheduler().runTaskLater(pl, this::boardNext, Math.max(1, pl.getConfig().getInt("ride.queue-delay-ticks", 40)));
+    }
+
     /** Rider sneaked / was dismounted mid-flight: send them straight back to where they boarded. */
     void eject(Player p) {
         UUID id = p.getUniqueId();
@@ -492,14 +509,20 @@ final class RideManager {
         hideBar(p);
         pl.music().stop(id);
         rider = null; boardLoc = null; bar = null;
+        recallSleigh();
         if (pl.getConfig().getBoolean("ride.cooldown-on-early-exit", true)) setCooldown(id);
-        Bukkit.getScheduler().runTask(pl, () -> {
+        // teleport after the dismount has fully finished, then once more in case the client/server still had the player riding
+        Runnable tp = () -> {
             if (!p.isOnline() || p.isDead() || back == null) return;
             p.teleport(back);
             p.setFallDistance(0);
+        };
+        Bukkit.getScheduler().runTask(pl, () -> {
+            tp.run();
             clearPending(id);
             pl.send(p, "exited");
         });
+        Bukkit.getScheduler().runTaskLater(pl, tp, 3L);
     }
 
     void onQuit(Player p) {
@@ -510,7 +533,8 @@ final class RideManager {
         Location back = boardLoc;
         hideBar(p);
         pl.music().stop(id);
-        rider = null; boardLoc = null; bar = null;   // sleigh keeps flying; pending entry stays for the rejoin
+        rider = null; boardLoc = null; bar = null;   // pending entry stays for the rejoin
+        recallSleigh();
         dismount(p);
         if (back != null) { p.teleport(back); p.setFallDistance(0); }
     }

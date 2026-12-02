@@ -36,7 +36,8 @@ final class LightManager {
         long next;
 
         Bulb(BlockDisplay e, BlockDisplay core, long next) {
-            this.e = e; this.core = core; this.id = e.getUniqueId(); this.coreId = core.getUniqueId(); this.next = next;
+            this.e = e; this.core = core; this.id = e.getUniqueId();
+            this.coreId = core == null ? null : core.getUniqueId(); this.next = next;
         }
 
         BlockDisplay get() {
@@ -47,6 +48,7 @@ final class LightManager {
         }
 
         BlockDisplay getCore() {
+            if (coreId == null) return null;
             if (core != null && core.isValid()) return core;
             Entity x = Bukkit.getEntity(coreId);
             if (x instanceof BlockDisplay d) { core = d; return d; }
@@ -261,6 +263,7 @@ final class LightManager {
 
         ThreadLocalRandom rnd = ThreadLocalRandom.current();
         float min = (float) c.getDouble("lights.min-scale", 0.7), max = (float) c.getDouble("lights.max-scale", 1.4);
+        final boolean withCore = c.getBoolean("lights.core", true);   // false = glass only, half the entities
         int ci = 0;
         boolean randomMix = c.getString("lights.color-mode", "pattern").equalsIgnoreCase("random");
         String prev = "";
@@ -281,7 +284,7 @@ final class LightManager {
                 e.setViewRange(vr);
                 e.setInterpolationDuration(0);
             });
-            BlockDisplay inner = w.spawn(pts[i], BlockDisplay.class, e -> {
+            BlockDisplay inner = !withCore ? null : w.spawn(pts[i], BlockDisplay.class, e -> {
                 e.setBlock(Bukkit.createBlockData(core));
                 e.setTransformation(coreT(f0));
                 e.setBrightness(new Display.Brightness(15, 15));
@@ -345,6 +348,7 @@ final class LightManager {
                 strings.put(id, ls);
             }
         }
+        cacheConfig();
         int interval = Math.max(1, pl.getConfig().getInt("lights.update-interval", 4));
         task = Bukkit.getScheduler().runTaskTimer(pl, () -> animate(interval), 20L, interval);
     }
@@ -357,22 +361,51 @@ final class LightManager {
 
     // ---- animation -------------------------------------------------------------
 
+    // cached config + reusable player snapshot (no config lookups / allocations in the hot loop)
+    private float cMin, cMax;
+    private int cdMin, cdMax;
+    private double cNear;
+    private World[] sw = new World[0];
+    private double[] sx = new double[0], sy = new double[0], sz = new double[0];
+    private int sn;
+    private final Location tmp = new Location(null, 0, 0, 0);
+
+    private void cacheConfig() {
+        FileConfiguration c = pl.getConfig();
+        cMin = (float) c.getDouble("lights.min-scale", 0.7);
+        cMax = (float) c.getDouble("lights.max-scale", 1.4);
+        cdMin = Math.max(2, c.getInt("lights.min-duration", 20));
+        cdMax = Math.max(cdMin, c.getInt("lights.max-duration", 50));
+        cNear = c.getDouble("lights.active-distance", 48);
+    }
+
+    private void snapshotPlayers() {
+        Collection<? extends Player> all = Bukkit.getOnlinePlayers();
+        int n = all.size();
+        if (sw.length < n) { sw = new World[n]; sx = new double[n]; sy = new double[n]; sz = new double[n]; }
+        sn = 0;
+        for (Player p : all) {
+            p.getLocation(tmp);
+            sw[sn] = tmp.getWorld(); sx[sn] = tmp.getX(); sy[sn] = tmp.getY(); sz[sn] = tmp.getZ();
+            sn++;
+        }
+    }
+
     private void animate(int interval) {
         tick += interval;
-        FileConfiguration c = pl.getConfig();
-        float min = (float) c.getDouble("lights.min-scale", 0.7), max = (float) c.getDouble("lights.max-scale", 1.4);
-        int dMin = Math.max(2, c.getInt("lights.min-duration", 20)), dMax = Math.max(dMin, c.getInt("lights.max-duration", 50));
-        double near = c.getDouble("lights.active-distance", 48);
+        if (strings.isEmpty()) return;
+        snapshotPlayers();
+        if (sn == 0) return;                       // nobody online: nothing to animate
         ThreadLocalRandom rnd = ThreadLocalRandom.current();
 
         for (LightString ls : strings.values()) {
-            if (!playerNear(ls, near)) continue;
+            if (!playerNear(ls)) continue;
             for (Bulb b : ls.bulbs) {
                 if (tick < b.next) continue;
                 BlockDisplay d = b.get();
                 if (d == null) continue;
-                float f = min + rnd.nextFloat() * (max - min);
-                int dur = dMin + rnd.nextInt(dMax - dMin + 1);
+                float f = cMin + rnd.nextFloat() * (cMax - cMin);
+                int dur = cdMin + rnd.nextInt(cdMax - cdMin + 1);
                 d.setInterpolationDelay(0);
                 d.setInterpolationDuration(dur);
                 d.setTransformation(bulbT(f));
@@ -387,11 +420,16 @@ final class LightManager {
         }
     }
 
-    private boolean playerNear(LightString ls, double near) {
+    private boolean playerNear(LightString ls) {
         if (ls.center == null) return false;
-        double r = ls.reach + near;
-        for (Player p : ls.center.getWorld().getPlayers())
-            if (p.getLocation().distanceSquared(ls.center) <= r * r) return true;
+        double r = ls.reach + cNear, r2 = r * r;
+        double cx = ls.center.getX(), cy = ls.center.getY(), cz = ls.center.getZ();
+        World w = ls.center.getWorld();
+        for (int i = 0; i < sn; i++) {
+            if (sw[i] != w) continue;
+            double dx = sx[i] - cx, dy = sy[i] - cy, dz = sz[i] - cz;
+            if (dx * dx + dy * dy + dz * dz <= r2) return true;
+        }
         return false;
     }
 }

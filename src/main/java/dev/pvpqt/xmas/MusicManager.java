@@ -80,22 +80,36 @@ final class MusicManager {
                     "song", song.display());
         }
 
-        /** Hotbar (action bar) "now playing" for the rider and everybody near the flying sleigh. */
-        private void showBar() {
-            if (!pl.getConfig().getBoolean("music.show-actionbar", true)) return;
-            p.sendActionBar(nowPlaying);
-            double radius = pl.getConfig().getDouble("music.nearby-radius", 40.0);
+        // cached per session: config values and the nearby-listener list (refreshed once a second, not per note)
+        final float master = (float) pl.getConfig().getDouble("music.volume", 1.0);
+        final double radius = pl.getConfig().getDouble("music.nearby-radius", 40.0);
+        final boolean nearbyOn = pl.getConfig().getBoolean("music.nearby", true) && radius > 0;
+        final boolean bar = pl.getConfig().getBoolean("music.show-actionbar", true);
+        final float rangeScale = (float) Math.max(1.0, radius / 16.0);   // volume > 1 widens the audible range
+        final List<Player> near = new ArrayList<>();
+        int nearTimer;
+
+        private void refreshNear() {
+            near.clear();
+            if (!nearbyOn) return;
             Location at = pl.ride().flyingLocation();
-            if (at == null || radius <= 0 || !pl.getConfig().getBoolean("music.nearby", true)) return;
+            if (at == null) return;
             double r2 = radius * radius;
             for (Player o : at.getWorld().getPlayers())
-                if (!o.getUniqueId().equals(p.getUniqueId()) && o.getLocation().distanceSquared(at) <= r2)
-                    o.sendActionBar(nowPlaying);
+                if (!o.getUniqueId().equals(p.getUniqueId()) && o.getLocation().distanceSquared(at) <= r2) near.add(o);
+        }
+
+        /** Hotbar (action bar) "now playing" for the rider and everybody near the flying sleigh. */
+        private void showBar() {
+            if (!bar) return;
+            p.sendActionBar(nowPlaying);
+            for (Player o : near) if (o.isOnline()) o.sendActionBar(nowPlaying);
         }
 
         @Override
         public void run() {
             if (!p.isOnline()) { stop(p.getUniqueId()); return; }
+            if (nearTimer-- <= 0) { nearTimer = 20; refreshNear(); }
             if (barTimer-- <= 0) { barTimer = 30; showBar(); }   // action bar fades after ~3s, refresh every 1.5s
             acc += song.tps / 20.0;
             while (acc >= 1.0) {
@@ -108,23 +122,8 @@ final class MusicManager {
         private void play() {
             List<int[]> list = song.notes.get(tick);
             if (list == null) return;
-            float master = (float) pl.getConfig().getDouble("music.volume", 1.0);
-
             // Bystanders only hear it while the sleigh is flying (never while parked at the dock).
-            List<Player> listeners = Collections.emptyList();
-            Location at = null;
-            double radius = pl.getConfig().getDouble("music.nearby-radius", 40.0);
-            if (pl.getConfig().getBoolean("music.nearby", true) && radius > 0) {
-                at = pl.ride().flyingLocation();
-                if (at != null) {
-                    listeners = new ArrayList<>();
-                    double r2 = radius * radius;
-                    for (Player o : at.getWorld().getPlayers())
-                        if (!o.getUniqueId().equals(p.getUniqueId()) && o.getLocation().distanceSquared(at) <= r2)
-                            listeners.add(o);
-                }
-            }
-            float rangeScale = (float) Math.max(1.0, radius / 16.0);   // volume > 1 widens the audible range
+            Location at = near.isEmpty() ? null : pl.ride().flyingLocation();
 
             for (int[] n : list) {
                 Sound snd = SOUNDS[n[0] >= 0 && n[0] < SOUNDS.length ? n[0] : 0];
@@ -134,8 +133,8 @@ final class MusicManager {
                 float pitch = (float) Math.pow(2.0, (key - 45) / 12.0);
                 float vol = master * n[2] / 100f;
                 p.playSound(p, snd, SoundCategory.RECORDS, vol, pitch);
-                for (Player o : listeners)
-                    o.playSound(at, snd, SoundCategory.RECORDS, vol * rangeScale, pitch);
+                if (at != null)
+                    for (Player o : near) if (o.isOnline()) o.playSound(at, snd, SoundCategory.RECORDS, vol * rangeScale, pitch);
             }
         }
     }

@@ -6,9 +6,10 @@ santa:
   skin-signature: ""
   ride-command-radius: 8  # /xmas ride only works within this many blocks of Santa's spot
   view-distance: 48       # players within this range get the NPC packets
-  npc-type: player        # player = packet NPC (real player body + premium skin, no other plugin, any client), mannequin = Mannequin entity (1.21.9+), external = use the NpcPlugin (see README), armorstand = works on every client (skin head + red outfit)
+  npc-type: armorstand        # player = packet NPC (real player body + premium skin, no other plugin, any client), mannequin = Mannequin entity (1.21.9+), external = use the NpcPlugin (see README), armorstand = works on every client (skin head + red outfit)
+  look-interval: 3        # ticks between Santa turning checks (higher = lighter)
   look-radius: 12         # Santa turns to face the nearest player within this many blocks
-  head-texture: ""        # armor-stand fallback only (servers older than 1.21.9)
+  head-texture: "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvMWZjZjc0Yjk2YzI5ZTgzYmQxMWIwNTJmNTNhZjM2YjJhNGI1OGYwMzBhZWY0ZDczYWY4Y2MxZTY2YzNjNzkwYSJ9fX0="   # Santa head texture (minecraft-heads.com), used in armorstand mode
 
 sleigh:
   radius: 60              # circular route radius in blocks
@@ -79,6 +80,7 @@ lights:
   min-duration: 20        # ticks per grow/shrink step
   max-duration: 50
   update-interval: 4
+  core: true              # false = glass bulbs only (half the entities, lighter)
   view-range: 0.5
   active-distance: 48     # strings only animate when a player is this close
   default-colors: [RED, GREEN, YELLOW, BLUE, ORANGE, PURPLE]   # used when no colors are given: all six, mixed

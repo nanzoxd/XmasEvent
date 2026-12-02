@@ -102,12 +102,22 @@ final class FakePlayerNpc {
         m(handle, "setYHeadRot", float.class).invoke(handle, loc.getYaw());
         id = (Integer) handle.getClass().getMethod("getId").invoke(handle);
 
-        // show every skin layer (hat, jacket, sleeves, pants, cape)
-        Field acc = Class.forName("net.minecraft.world.entity.player.Player").getDeclaredField("DATA_PLAYER_MODE_CUSTOMISATION");
-        acc.setAccessible(true);
-        Object ed = handle.getClass().getMethod("getEntityData").invoke(handle);
-        for (Method me : ed.getClass().getMethods())
-            if (me.getName().equals("set") && me.getParameterCount() == 2) { me.invoke(ed, acc.get(null), (byte) 0x7F); break; }
+        // show every skin layer (hat, jacket, sleeves, pants, cape). The field moved from Player to Avatar in 1.21.9,
+        // so search the whole class hierarchy; if it is missing the NPC still works with default layers.
+        try {
+            Field acc = null;
+            for (Class<?> k = handle.getClass(); k != null && acc == null; k = k.getSuperclass())
+                for (Field f : k.getDeclaredFields())
+                    if (f.getName().equals("DATA_PLAYER_MODE_CUSTOMISATION")) { acc = f; break; }
+            if (acc != null) {
+                acc.setAccessible(true);
+                Object ed = handle.getClass().getMethod("getEntityData").invoke(handle);
+                for (Method me : ed.getClass().getMethods())
+                    if (me.getName().equals("set") && me.getParameterCount() == 2) { me.invoke(ed, acc.get(null), (byte) 0x7F); break; }
+            } else pl.getLogger().warning("Skin-layer field not found; using default skin layers.");
+        } catch (Throwable t) {
+            pl.getLogger().warning("Could not set skin layers: " + t);
+        }
 
         // hide the name tag through a scoreboard team (works for fake players by name)
         Scoreboard sb = Bukkit.getScoreboardManager().getMainScoreboard();

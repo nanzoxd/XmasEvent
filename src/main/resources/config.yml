@@ -4,6 +4,9 @@ santa:
   skin: ""                # premium Minecraft username whose equipped skin Santa wears (e.g. "Notch")
   skin-texture: ""        # optional: base64 textures value (+ signature) instead of a username
   skin-signature: ""
+  ride-command-radius: 8  # /xmas ride only works within this many blocks of Santa's spot
+  view-distance: 48       # players within this range get the NPC packets
+  npc-type: player        # player = packet NPC (real player body + premium skin, no other plugin, any client), mannequin = Mannequin entity (1.21.9+), external = use the NpcPlugin (see README), armorstand = works on every client (skin head + red outfit)
   look-radius: 12         # Santa turns to face the nearest player within this many blocks
   head-texture: ""        # armor-stand fallback only (servers older than 1.21.9)
 

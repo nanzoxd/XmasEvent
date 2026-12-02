@@ -92,7 +92,7 @@ final class FakePlayerNpc {
         Object level = loc.getWorld().getClass().getMethod("getHandle").invoke(loc.getWorld());
         Object info = Class.forName("net.minecraft.server.level.ClientInformation").getMethod("createDefault").invoke(null);
         Class<?> cSp = Class.forName("net.minecraft.server.level.ServerPlayer");
-        for (Constructor<?> c : cSp.getConstructors())
+        for (Constructor<?> c : ctors(cSp))
             if (c.getParameterCount() == 4) { handle = c.newInstance(server, level, gameProfile, info); break; }
         if (handle == null) throw new IllegalStateException("ServerPlayer constructor not found");
 
@@ -147,7 +147,9 @@ final class FakePlayerNpc {
                 }
             } catch (Throwable t) {
                 pl.getLogger().warning("Packet NPC update failed: " + t);
-                removed = true;
+                t.printStackTrace();
+                remove();
+                pl.ride().npcFailed();
                 return;
             }
         }
@@ -166,7 +168,7 @@ final class FakePlayerNpc {
         Class<?> cAct = Class.forName("net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket$Action");
         EnumSet<?> acts = enumSet(cAct, "ADD_PLAYER");
         Object info = null;
-        for (Constructor<?> c : cInfo.getConstructors())
+        for (Constructor<?> c : ctors(cInfo))
             if (c.getParameterCount() == 2 && c.getParameterTypes()[0] == EnumSet.class) {
                 info = c.newInstance(acts, List.of(handle)); break;
             }
@@ -176,27 +178,28 @@ final class FakePlayerNpc {
         Object type = Class.forName("net.minecraft.world.entity.EntityType").getField("PLAYER").get(null);
         Object zero = Class.forName("net.minecraft.world.phys.Vec3").getField("ZERO").get(null);
         Object add = null;
-        for (Constructor<?> c : cAdd.getConstructors())
+        for (Constructor<?> c : ctors(cAdd))
             if (c.getParameterCount() == 11) {
                 add = c.newInstance(id, uuid, loc.getX(), loc.getY(), loc.getZ(), 0f, loc.getYaw(), type, 0, zero, (double) loc.getYaw());
                 break;
             }
         send(p, add);
+        pl.getLogger().info("Santa packet NPC shown to " + p.getName() + " (id " + id + ")");
 
         Object ed = handle.getClass().getMethod("getEntityData").invoke(handle);
         Object list = ed.getClass().getMethod("packAll").invoke(ed);
         Class<?> cData = Class.forName("net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket");
-        for (Constructor<?> c : cData.getConstructors())
+        for (Constructor<?> c : ctors(cData))
             if (c.getParameterCount() == 2) { send(p, c.newInstance(id, list)); break; }
     }
 
     private void turn(Player p, float yaw, float pitch) throws Exception {
         byte by = angle(yaw), bp = angle(pitch);
         Class<?> cRot = Class.forName("net.minecraft.network.protocol.game.ClientboundMoveEntityPacket$Rot");
-        for (Constructor<?> c : cRot.getConstructors())
+        for (Constructor<?> c : ctors(cRot))
             if (c.getParameterCount() == 4) { send(p, c.newInstance(id, by, bp, true)); break; }
         Class<?> cHead = Class.forName("net.minecraft.network.protocol.game.ClientboundRotateHeadPacket");
-        for (Constructor<?> c : cHead.getConstructors())
+        for (Constructor<?> c : ctors(cHead))
             if (c.getParameterCount() == 2) { send(p, c.newInstance(handle, by)); break; }
     }
 
@@ -254,6 +257,12 @@ final class FakePlayerNpc {
             for (Method me : c.getDeclaredMethods())
                 if (me.getName().equals(name) && me.getParameterCount() == 0) { me.setAccessible(true); return me.invoke(o); }
         throw new NoSuchMethodException(name);
+    }
+
+    private static Constructor<?>[] ctors(Class<?> c) {
+        Constructor<?>[] all = c.getDeclaredConstructors();
+        for (Constructor<?> k : all) k.setAccessible(true);
+        return all;
     }
 
     private static byte angle(float deg) { return (byte) Math.floor(deg * 256.0f / 360.0f); }

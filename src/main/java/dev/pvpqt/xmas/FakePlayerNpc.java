@@ -179,7 +179,8 @@ final class FakePlayerNpc {
         EnumSet<?> acts = enumSet(cAct, "ADD_PLAYER");
         Object info = null;
         for (Constructor<?> c : ctors(cInfo))
-            if (c.getParameterCount() == 2 && c.getParameterTypes()[0] == EnumSet.class) {
+            if (c.getParameterCount() == 2 && c.getParameterTypes()[0] == EnumSet.class
+                    && java.util.Collection.class.isAssignableFrom(c.getParameterTypes()[1])) {
                 info = c.newInstance(acts, List.of(handle)); break;
             }
         send(p, info);

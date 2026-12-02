@@ -30,6 +30,7 @@ final class RideManager {
     private Interaction santaHit;
     private Entity santaNpc;          // Mannequin (real player model) or armor-stand fallback
     private BukkitTask lookTask;
+    private FakePlayerNpc fake;       // packet-only player NPC (default)
     private TextDisplay santaText;
     private Location heldSanta, heldDock;
 
@@ -96,14 +97,16 @@ final class RideManager {
         heldSanta = santaLoc.clone();
         World w = santaLoc.getWorld();
         FileConfiguration c = pl.getConfig();
-
-        try {
-            santaNpc = spawnMannequin(w);
-        } catch (Throwable t) {   // server older than 1.21.9: no Mannequin entity
-            pl.getLogger().warning("Mannequin NPC unavailable (" + t.getClass().getSimpleName() + "), using armor stand.");
-            santaNpc = null;
+        if (c.getString("santa.npc-type", "mannequin").equalsIgnoreCase("external")) {
+            pl.getLogger().info("Santa NPC type 'external': spawn the NPC with the NpcPlugin and set its click action to /xmas ride");
+            return;   // NPC (body, name, skin, look-at) comes from another plugin
         }
-        if (santaNpc == null) spawnStand(w);
+
+        String type = c.getString("santa.npc-type", "player").toLowerCase();
+        if (type.equals("player")) {
+            fake = new FakePlayerNpc(pl, santaLoc);
+            fake.start(c.getString("santa.skin", ""), c.getString("santa.skin-texture", ""), c.getString("santa.skin-signature", ""));
+        } else spawnBody(type, w);
 
         Component text = pl.mm(c.getString("santa.name", "Santa")).append(Component.newline())
                 .append(pl.mm(c.getString("santa.hologram", "")));
@@ -124,6 +127,24 @@ final class RideManager {
 
         // Santa turns to face whoever is standing near him.
         lookTask = Bukkit.getScheduler().runTaskTimer(pl, this::lookAtNearest, 5L, 2L);
+    }
+
+    private void spawnBody(String type, World w) {
+        try {
+            santaNpc = type.equals("armorstand") ? null : spawnMannequin(w);
+        } catch (Throwable t) {   // server older than 1.21.9: no Mannequin entity
+            pl.getLogger().warning("Mannequin NPC unavailable (" + t.getClass().getSimpleName() + "), using armor stand.");
+            santaNpc = null;
+        }
+        if (santaNpc == null) spawnStand(w);
+        pl.getLogger().info("Santa NPC: " + santaNpc.getType() + " at " + fmtLoc(santaLoc) + " (server " + Bukkit.getMinecraftVersion() + ")");
+    }
+
+    /** Called by the packet NPC when it cannot be built: fall back to a Mannequin / armor stand. */
+    void npcFailed() {
+        if (santaLoc == null || fake == null) return;
+        fake.remove(); fake = null;
+        if (santaNpc == null) spawnBody("mannequin", santaLoc.getWorld());
     }
 
     /** Real player-model NPC; the skin is taken from a premium (Mojang) account name. */
@@ -171,9 +192,29 @@ final class RideManager {
             s.getPersistentDataContainer().set(santaKey, PersistentDataType.BYTE, (byte) 1);
         });
         santaNpc = santaStand;
+        loadSkinHead(santaStand);
+    }
+
+    /** Armor-stand mode: put the premium account's skin head on the stand (looked up off the main thread). */
+    private void loadSkinHead(ArmorStand stand) {
+        String skin = pl.getConfig().getString("santa.skin", "").trim();
+        if (skin.isEmpty() || !pl.getConfig().getString("santa.head-texture", "").isBlank()) return;
+        Bukkit.getScheduler().runTaskAsynchronously(pl, () -> {
+            PlayerProfile prof = Bukkit.createProfile(skin);
+            try { prof.complete(true); } catch (Exception ignored) { return; }
+            Bukkit.getScheduler().runTask(pl, () -> {
+                if (!stand.isValid()) return;
+                ItemStack it = new ItemStack(Material.PLAYER_HEAD);
+                SkullMeta m = (SkullMeta) it.getItemMeta();
+                m.setPlayerProfile(prof);
+                it.setItemMeta(m);
+                stand.getEquipment().setHelmet(it);
+            });
+        });
     }
 
     private void lookAtNearest() {
+        if (fake != null) { fake.tick(); return; }
         if (santaNpc == null || !santaNpc.isValid() || santaLoc == null) return;
         double range = pl.getConfig().getDouble("santa.look-radius", 12.0);
         Location eye = santaNpc.getLocation().add(0, 1.62, 0);
@@ -217,6 +258,7 @@ final class RideManager {
 
     private void despawnSanta() {
         if (lookTask != null) { lookTask.cancel(); lookTask = null; }
+        if (fake != null) { fake.remove(); fake = null; }
         if (santaNpc != null) santaNpc.remove();
         if (santaStand != null) santaStand.remove();
         if (santaHit != null) santaHit.remove();
@@ -346,6 +388,14 @@ final class RideManager {
     }
 
     // ---- boarding / finishing ---------------------------------------------------
+
+    /** Called by /xmas ride (e.g. an NpcPlugin click action): only works close to Santa's spot. */
+    void rideCommand(Player p) {
+        double max = pl.getConfig().getDouble("santa.ride-command-radius", 8.0);
+        if (santaLoc == null || !santaLoc.getWorld().equals(p.getWorld())
+                || p.getLocation().distanceSquared(santaLoc) > max * max) return;
+        click(p);
+    }
 
     void click(Player p) {
         if (!p.hasPermission("xmas.ride")) { pl.send(p, "no-permission"); return; }

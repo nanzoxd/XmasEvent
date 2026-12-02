@@ -1,0 +1,98 @@
+santa:
+  name: "<gradient:#ff3b3b:#ffffff>Santa Claus</gradient>"
+  hologram: "<yellow>Click to ride on my sleigh!"
+  head-texture: ""        # base64 "textures" value of a Santa skin head (minecraft-heads.com)
+
+sleigh:
+  radius: 60              # circular route radius in blocks
+  height: 25              # cruise height above the dock
+  speed: 12.0             # blocks per second
+  turn: right             # right or left
+  update-interval: 2      # ticks between movement updates (1-4)
+  seat-offset: [0.0, 1.05, -0.3]   # rider seat, relative to sleigh origin
+  trail:
+    enabled: true
+    particles: [FIREWORK, FLAME]   # any non-data particle names
+    count: 4                       # per particle, per update
+
+ride:
+  cooldown-seconds: 60
+  cooldown-on-early-exit: true
+  queue-delay-ticks: 40
+  max-board-distance: 25  # queued players must stay this close to where they clicked
+
+bossbar:
+  enabled: true
+  text: "<red><bold>Santa's Sleigh</bold> <gray>| <white>Sneak to hop off"
+
+titles:
+  click:
+    title: "<gradient:#ff3b3b:#ffffff>Ho Ho Ho!</gradient>"
+    subtitle: "<green>You're in line for Santa's sleigh."
+    fade-in: 10
+    stay: 50
+    fade-out: 20
+  start:
+    title: "<gradient:#ff3b3b:#ffffff>Ho Ho Ho!</gradient>"
+    subtitle: "<green>Hold on tight - we're taking off!"
+    fade-in: 10
+    stay: 60
+    fade-out: 20
+  end:
+    title: "<gradient:#ff4d4d:#ffffff:#4dff88><bold>Merry Christmas!</bold></gradient>"
+    subtitle: "<white>Thanks for flying with Santa."
+    fade-in: 10
+    stay: 70
+    fade-out: 20
+
+music:
+  enabled: true
+  volume: 1.0
+  nearby: true            # players near the flying sleigh can hear the song too (never while it is parked)
+  nearby-radius: 40       # blocks from the sleigh within which bystanders hear it
+  songs:                  # .nbs files inside plugins/XmasEvent/songs/ (or built-in: jingle-bells)
+    - we_wish_you_a_merry_christmas.nbs
+    - lastchristmas.nbs
+
+broadcast:
+  chance: 0.3             # 0.0 - 1.0: chance a boarding rider is announced in chat
+  message: "<gold>★ <white>{player} <gray>is riding Santa <green>[go to Spawn to ride]"
+
+lights:
+  spacing: 0.8
+  max-sag: 1.5
+  sag-factor: 0.06
+  string-block: "minecraft:green_terracotta"
+  string-thickness: 0.04
+  min-scale: 0.7
+  max-scale: 1.4
+  min-duration: 20        # ticks per grow/shrink step
+  max-duration: 50
+  update-interval: 4
+  view-range: 0.5
+  active-distance: 48     # strings only animate when a player is this close
+  default-colors: [RED, GREEN, YELLOW, BLUE, ORANGE, PURPLE]   # used when no colors are given: all six, mixed
+  color-mode: pattern     # pattern = repeat the colour order (like the reference), random = shuffled, no neighbours alike
+
+snowfall:
+  interval: 2
+  view-distance: 24
+  skip-covered: true      # no flakes under roofs / underground
+  wind: 0.01
+  default-radius: 30
+  default-density: 10
+  default-speed: 1.0
+  default-height: 25
+
+messages:
+  no-permission: "<red>You don't have permission."
+  not-ready: "<red>Santa's sleigh isn't set up yet."
+  cooldown: "<red>You can ride again in <yellow>{time}</yellow>."
+  queue-joined: "<green>You joined the sleigh queue <gray>» <yellow>position {pos}</yellow>. <gray>(/leavequeue)"
+  already-queued: "<yellow>You're already in the queue <gray>» position {pos}."
+  queue-left: "<yellow>You left the sleigh queue."
+  not-queued: "<red>You aren't in the queue."
+  queue-status: "<gold>★ Queue <gray>» <white>Santa's Sleigh <gray>| <white>Waiting for your turn <gray>(/leavequeue)"
+  too-far: "<red>You moved too far from Santa and lost your place in the queue."
+  restored: "<green>You were returned to where you boarded Santa's sleigh."
+  exited: "<yellow>You hopped off the sleigh."

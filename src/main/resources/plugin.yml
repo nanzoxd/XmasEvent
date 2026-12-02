@@ -1,0 +1,23 @@
+name: XmasEvent
+version: 1.0.0
+main: dev.pvpqt.xmas.XmasPlugin
+api-version: '1.21'
+description: Christmas event - animated lights, Santa sleigh ride, regional snowfall
+commands:
+  xmas:
+    description: Christmas event admin command
+    usage: /xmas help
+    aliases: [christmas]
+  snowfall:
+    description: Regional snowfall control
+    usage: /snowfall <spawn|start|stop|radius|density|speed|height|info>
+  leavequeue:
+    description: Leave the sleigh queue
+    usage: /leavequeue
+permissions:
+  xmas.admin:
+    description: Manage the Christmas event
+    default: op
+  xmas.ride:
+    description: Ride Santa's sleigh
+    default: true
